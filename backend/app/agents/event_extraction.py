@@ -13,6 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..db.models import Event, EventTypeEnum, NewsArticle, SeverityEnum
+from ..services.embeddings import embed_text
 from ..services.llm_client import LLMClient
 from .base import AgentError, BaseAgent
 
@@ -115,6 +116,11 @@ class EventExtractionAgent(BaseAgent):
                 confidence=ev_data["confidence"],
                 summary=ev_data["summary"],
                 raw=raw,
+                # Semantic vector powers the /events/{id}/similar endpoint.
+                embedding=embed_text(
+                    f"{ev_data['country'] or ''} {ev_data['industry'] or ''} "
+                    f"{ev_data['event_type'].value} {ev_data['summary']}"
+                ),
             )
             session.add(event)
             await session.flush()

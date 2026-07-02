@@ -1,7 +1,7 @@
 """Supply alerts (paginated, filtered) endpoint."""
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -13,7 +13,8 @@ from ...db.models import (
     User,
 )
 from ...db.session import get_db
-from ...schemas.common import PaginatedResponse
+from ...schemas.common import PaginatedResponse, SuccessResponse
+from ...schemas.extra import AlertStatusUpdate
 from ...schemas.news import AlertOut
 from ...services.auth_service import get_current_user
 
@@ -68,4 +69,38 @@ async def list_alerts(
         page=page,
         page_size=page_size,
         total=total,
+    )
+
+
+@router.patch(
+    "/supply-alerts/{alert_id}",
+    response_model=SuccessResponse[AlertOut],
+)
+async def update_alert_status(
+    alert_id: str = Path(min_length=32, max_length=36),
+    body: AlertStatusUpdate = ...,  # type: ignore[assignment]
+    session: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),  # noqa: ARG001
+) -> SuccessResponse[AlertOut]:
+    """Transition an alert (open → acknowledged / resolved / dismissed)."""
+    result = await session.execute(select(Alert).where(Alert.id == alert_id))
+    alert = result.scalar_one_or_none()
+    if alert is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "alert_not_found", "message": "Alert not found"},
+        )
+    alert.status = body.status
+    await session.commit()
+    await session.refresh(alert)
+    return SuccessResponse(
+        data=AlertOut(
+            id=str(alert.id),
+            event_id=str(alert.event_id),
+            prediction_id=str(alert.prediction_id) if alert.prediction_id else None,
+            headline=alert.headline,
+            severity=alert.severity,
+            status=alert.status,
+            created_at=alert.created_at,
+        )
     )

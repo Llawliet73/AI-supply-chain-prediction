@@ -1,0 +1,31 @@
+{
+  "summary": "Backend-only smoke of iteration 2 additions (async fetch + RQ, PATCH supply-alerts, similar events) plus regressions. 14/14 verifications passed against external REACT_APP_BACKEND_URL.",
+  "tested_scope": ["backend", "auth", "integration"],
+  "passed": [
+    "GET /api/v1/health -> 200, database=ok, redis=ok",
+    "OpenAPI (via internal :8001/openapi.json) includes fetch-external-news, fetch-external-news-async, jobs/{id}, supply-alerts/{id}, events/{id}/similar",
+    "POST /fetch-external-news-async -> 202 envelope with job_id/status=queued/enqueued_at",
+    "GET /jobs/{job_id} reached status=finished with result{provider:newsapi, fetched:10, processed:9, deduplicated:1, failed:0}",
+    "GET /supply-alerts?page=1 -> 200 (envelope, list of alerts) — data returned as list (not paginated dict)",
+    "PATCH /supply-alerts/{id} status=acknowledged -> 200, status updated",
+    "PATCH /supply-alerts/{id} status=resolved -> 200, status updated",
+    "PATCH /supply-alerts/{unknown} -> 404 with envelope code=alert_not_found",
+    "PATCH /supply-alerts/{id} status=invalid_value -> 422 with code=validation_error",
+    "GET /events/{id}/similar?limit=3 -> 200, list of {event, similarity in [0,1]}",
+    "GET /events/{unknown}/similar -> 404 with code=event_not_found",
+    "Auth: PATCH /supply-alerts/{id} without token -> 401 code=auth_invalid",
+    "Auth: GET /events/{id}/similar without token -> 401 code=auth_invalid",
+    "Regression: /auth/login, /ingest-news, /predict-risk, /supply-alerts listing all 200 with success envelopes"
+  ],
+  "failed": [],
+  "action_items": [],
+  "notes": [
+    "Public URL routes '/openapi.json' to the React app; verified OpenAPI via internal 127.0.0.1:8001. All required paths present in schema.",
+    "External URL PATCH sporadically returned HTTP 307 on first request (CF edge / redirect layer). Following the redirect (curl -L) resolved to 200 consistently. Not a backend defect but worth watching if clients don't follow 307.",
+    "RQ worker (supervisor 'rq-worker') processed the async NewsAPI batch end-to-end (event_extraction -> risk_prediction -> mitigation_planner) within ~60s using claude-sonnet-4-5.",
+    "SLACK_WEBHOOK_URL unset -> Slack path is a no-op as designed (not exercised)."
+  ],
+  "success_rate": {"backend": "100%", "frontend": "not tested (skipped per request)"},
+  "retest_needed": false,
+  "full_testing_deferred": true
+}

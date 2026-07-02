@@ -25,6 +25,8 @@ from ..db.models import (
     SeverityEnum,
 )
 from ..services.llm_client import LLMClient
+from ..services.slack_notifier import post_slack_alert
+from ..config.settings import settings
 from .base import AgentError, BaseAgent
 
 SYSTEM_PROMPT = """\
@@ -42,6 +44,20 @@ No markdown, no fences.
 """
 
 _ALERTING_SEVERITIES = {SeverityEnum.medium, SeverityEnum.high, SeverityEnum.critical}
+_SEVERITY_ORDER = {
+    SeverityEnum.low: 0,
+    SeverityEnum.medium: 1,
+    SeverityEnum.high: 2,
+    SeverityEnum.critical: 3,
+}
+
+
+def _slack_threshold_met(severity: SeverityEnum) -> bool:
+    try:
+        threshold = SeverityEnum(settings.SLACK_ALERT_MIN_SEVERITY.lower())
+    except (ValueError, AttributeError):
+        threshold = SeverityEnum.high
+    return _SEVERITY_ORDER[severity] >= _SEVERITY_ORDER[threshold]
 
 
 def _clamp01(v: Any, default: float = 0.5) -> float:
@@ -115,6 +131,15 @@ class RiskPredictionAgent(BaseAgent):
                     },
                 )
                 session.add(alert)
+                # Opt-in Slack notification for medium+ (configurable).
+                if _slack_threshold_met(event.severity):
+                    await post_slack_alert(
+                        headline=event.summary[:500],
+                        severity=event.severity.value,
+                        country=event.country,
+                        industry=event.industry,
+                        disruption_probability=prediction.disruption_probability,
+                    )
 
         ctx["prediction_ids"] = prediction_ids
         return ctx

@@ -49,8 +49,12 @@ backend/
 | `POST` | `/api/v1/auth/login` | none | Obtain a JWT |
 | `POST` | `/api/v1/ingest-news` | Bearer | Manually push an article → full agent pipeline |
 | `POST` | `/api/v1/predict-risk` | Bearer | Re-run risk + mitigation for an existing article/event |
-| `POST` | `/api/v1/fetch-external-news` | Bearer | Pull articles from the configured provider (e.g. NewsAPI) |
+| `POST` | `/api/v1/fetch-external-news` | Bearer | Pull articles from the configured provider (e.g. NewsAPI) synchronously |
+| `POST` | `/api/v1/fetch-external-news-async` | Bearer | Enqueue an external fetch in the RQ worker; returns `{job_id}` |
+| `GET` | `/api/v1/jobs/{job_id}` | Bearer | Poll job status / result |
 | `GET` | `/api/v1/supply-alerts` | Bearer | Paginated alert feed with filters |
+| `PATCH` | `/api/v1/supply-alerts/{alert_id}` | Bearer | Transition an alert (`open` → `acknowledged`/`resolved`/`dismissed`) |
+| `GET` | `/api/v1/events/{event_id}/similar` | Bearer | Top-K semantically-nearest events (pgvector cosine distance) |
 
 Every response uses the canonical envelope:
 ```json
@@ -84,13 +88,33 @@ The admin is **never** seeded in production.
 
 ## News provider abstraction
 External providers implement `app/services/news_providers/base.py:NewsProvider`. The default
-implementation is NewsAPI.org; add GNews, Mediastack, RSS, or an enterprise feed by:
+implementation is NewsAPI.org; **GNews** and **RSS/Atom feeds** are shipped out of the box.
+Add Mediastack, NewsData.io, or an enterprise feed by:
 
 1. Subclassing `NewsProvider`.
 2. Registering the class in `news_providers/__init__.py:_REGISTRY`.
 
-If the configured provider is unavailable, manual ingestion via `POST /ingest-news` continues
-to work — the application logs the failure and degrades gracefully (it never crashes).
+Set `NEWS_PROVIDER=newsapi|gnews|rss` in `.env` to select the active provider.
+RSS reads from `RSS_FEEDS` (comma-separated URLs). If the configured provider is unavailable,
+manual ingestion via `POST /ingest-news` continues to work — the application logs the failure
+and degrades gracefully (it never crashes).
+
+## Background workers
+Long-running batch ingestion runs on **RQ** (Redis-backed queue). Enqueue with
+`POST /api/v1/fetch-external-news-async` and poll `GET /api/v1/jobs/{id}`. Start the worker
+with `python -m app.workers.worker` (or via `supervisord_worker.conf`).
+
+## Semantic clustering (pgvector)
+Every extracted event gets a 384-dim embedding stored in a `pgvector` column. Query the
+`k`-nearest events with `GET /api/v1/events/{event_id}/similar?limit=5`. The default embedder
+is a fast, deterministic hashing bag-of-words (no ML deps); swap in
+`sentence-transformers/all-MiniLM-L6-v2` or `text-embedding-3-small` by editing
+`app/services/embeddings.py:embed_text`.
+
+## Slack alerts (opt-in)
+Set `SLACK_WEBHOOK_URL` in `.env` and the risk-prediction agent will post structured alerts to
+Slack whenever a detected event meets `SLACK_ALERT_MIN_SEVERITY` (default `high`). Slack failures
+are logged and never block the pipeline.
 
 ## LLM abstraction
 `app/services/llm_client.py` wraps the Emergent universal LLM library and exposes a single

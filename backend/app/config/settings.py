@@ -52,6 +52,13 @@ class Settings(BaseSettings):
     # ---- News providers ----
     NEWS_PROVIDER: str = "newsapi"
     NEWS_API_KEY: str | None = None
+    GNEWS_API_KEY: str | None = None
+    # Comma-separated list of RSS/Atom feed URLs.
+    RSS_FEEDS: str | None = None
+
+    # ---- Slack (opt-in) ----
+    SLACK_WEBHOOK_URL: str | None = None
+    SLACK_ALERT_MIN_SEVERITY: str = "high"
 
     # ---- LLM ----
     EMERGENT_LLM_KEY: str | None = None
