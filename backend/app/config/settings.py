@@ -59,6 +59,7 @@ class Settings(BaseSettings):
     # ---- Slack (opt-in) ----
     SLACK_WEBHOOK_URL: str | None = None
     SLACK_ALERT_MIN_SEVERITY: str = "high"
+    EMAIL_PROVIDER: str | None = None
 
     # ---- LLM ----
     EMERGENT_LLM_KEY: str | None = None

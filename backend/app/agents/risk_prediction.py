@@ -25,7 +25,8 @@ from ..db.models import (
     SeverityEnum,
 )
 from ..services.llm_client import LLMClient
-from ..services.slack_notifier import post_slack_alert
+from ..services.slack_notifier import post_slack_alert  # legacy, kept for compat
+from ..services.notifications import notify_alert
 from ..config.settings import settings
 from .base import AgentError, BaseAgent
 
