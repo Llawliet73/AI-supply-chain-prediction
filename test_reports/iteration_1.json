@@ -1,0 +1,23 @@
+{
+  "summary": "Full backend end-to-end validation against public REACT_APP_BACKEND_URL. Health, auth (register/login/security), envelope contract, LLM pipeline (ingest→events→predictions→mitigations), dedup, alerts pagination+filters, predict-risk re-run, NewsAPI external fetch, and OpenAPI docs all verified. 11/11 review items passing.",
+  "tested_scope": ["backend", "auth", "integration"],
+  "passed": [
+    "GET /api/v1/health -> 200 with database=ok and redis=ok",
+    "POST /auth/register 201 with clean data envelope; short password (422 validation_error); unknown extra field (422 validation_error) - strict schema enforced",
+    "POST /auth/login admin creds -> 200 with data.access_token (JWT, expires_in=3600); wrong password -> 401 auth_invalid envelope",
+    "Protected endpoints (GET /supply-alerts, POST /ingest-news) return 401 auth_invalid without Authorization header",
+    "POST /ingest-news with valid Bearer token runs full agent pipeline in ~25s: returns article_id, events[1], predictions[1], mitigations[1]",
+    "Dedup verified: same title+content payload sent twice returns identical article_id (644101bf-f25e-4ea8-9a69-25f4e60532f4)",
+    "GET /supply-alerts returns success=true with data list plus page, page_size, total; ?severity=high&status=open&page=1&page_size=5 filters honored",
+    "POST /predict-risk with existing article_id re-runs pipeline returning 3 predictions and 3 mitigations (~25s)",
+    "POST /fetch-external-news with page_size=3 -> success, fetched=3, provider=newsapi, processed_article_ids length=3 (~28s)",
+    "All error responses use canonical envelope {success:false, error:{code, message, details}} with no stack traces",
+    "/docs -> 200, /openapi.json -> 200"
+  ],
+  "failed": [],
+  "action_items": [],
+  "success_rate": {"backend": "100%", "frontend": "N/A (backend-only project)"},
+  "retest_needed": false,
+  "full_testing_deferred": true,
+  "notes": "Login with a wrong password that is <8 chars returns 422 (validation runs before auth). This is expected behavior since password has min_length=8 in schema; wrong-but-valid-length passwords correctly return 401 auth_invalid. Not a defect."
+}
